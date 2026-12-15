@@ -78,7 +78,8 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 h3{font-size:12px;color:var(--muted);letter-spacing:.06em;margin-top:4px}
 textarea.ta{width:100%;height:64px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;font:11px/1.3 monospace;color:var(--text);resize:vertical;margin:6px 0}
 ol.st{padding-left:18px;color:var(--muted);font-size:12px;margin:6px 0}
-body.viewer #bar button:not(#bFull):not(#bClean){display:none}
+#bVD{display:none}body.viewer #bVD{display:inline-block}
+body.viewer #bar button:not(#bFull):not(#bClean):not(#bVD){display:none}
 body.viewer #cam{pointer-events:none;cursor:default}
 body.viewer #ph .row{display:none}
 @media(max-width:800px){#app{flex-direction:column}#app>#chatBox{width:100%;height:40%;border-left:0}#stage #chatBox{width:calc(100% - 28px)}}
@@ -104,6 +105,7 @@ body.viewer #ph .row{display:none}
    <button class="btn" id="bScreen">🖥 Del skærm</button>
    <button class="btn" id="bCam">📷 Kamera</button>
    <button class="btn" id="bDon">💸 Donation</button>
+   <button class="btn pri" id="bVD">💸 Donér (simuleret)</button>
    <button class="btn" id="bSet">⚙ Kontrolpanel</button>
    <button class="btn" id="bLink">🔗 Forbind computer</button>
    <button class="btn" id="bFull">⛶ Fuldskærm</button>
@@ -160,6 +162,15 @@ body.viewer #ph .row{display:none}
  <textarea class="ta" id="ansOut" readonly placeholder="Svarkode vises her. Send den til værten."></textarea>
  <button class="btn" id="cpAns">Kopiér svarkode</button>
  <div class="hint" id="viewSt" style="margin-top:8px"></div>
+</div></div>
+
+<div class="pw" id="pw3"><div class="panel" role="dialog" aria-label="Simuleret donation">
+ <h2>Simuleret donation <button class="btn" id="closeD" aria-label="Luk">✕</button></h2>
+ <div class="hint">Det er en simulation. Der trækkes ingen penge, og du skal ikke indtaste rigtige betalingsoplysninger. Dit navn bruges også i chatten.</div>
+ <div class="f"><label for="vName">Dit navn</label><input type="text" id="vName" maxlength="20" placeholder="Seer"></div>
+ <div class="f"><label for="vAmt">Beløb (kr)</label><input type="number" id="vAmt" min="1" max="100000" value="283"></div>
+ <div class="f"><label for="vMsg">Besked</label><input type="text" id="vMsg" maxlength="120" placeholder="Valgfri besked"></div>
+ <button class="btn pri" id="vSend">Send simuleret donation</button>
 </div></div>
 
 <script>
@@ -263,7 +274,7 @@ function sysMsg(x){renderSys(x);send({t:"s",x})}
 function botMsg(){const r=Math.random();userMsg(rnd(A)+rnd(B)+(Math.random()<.5?ri(1,99):""),rnd(MSG),rnd(COL),r<.06?"mod":r<.3?"sub":"")}
 const SPD={slow:2500,normal:1200,fast:500,chaos:150};let chatT;
 function chatLoop(){clearTimeout(chatT);if(S.speed==="off")return;chatT=setTimeout(()=>{botMsg();chatLoop()},SPD[S.speed]*(.5+Math.random()))}
-$("sendF").addEventListener("submit",e=>{e.preventDefault();const v=$("msgIn").value.trim();if(!v)return;if(viewer)vsend({t:"c",x:v});else userMsg(S.name,v,"#bf94ff","");$("msgIn").value=""});
+$("sendF").addEventListener("submit",e=>{e.preventDefault();const v=$("msgIn").value.trim();if(!v)return;if(viewer)vsend({t:"c",x:v,n:vname()});else userMsg(S.name,v,"#bf94ff","");$("msgIn").value=""});
 
 function place(){
   const c=$("chatBox");
@@ -288,8 +299,8 @@ function nextAlert(){
   $("alT").textContent=d.name+" donerede "+fmt(d.amount)+" kr!";$("alM").textContent=d.msg;$("alert").classList.add("show");beep();
   setTimeout(()=>{$("alert").classList.remove("show");setTimeout(()=>{showing=false;nextAlert()},500)},4500);
 }
-function donate(){
-  const d={name:rnd(A)+rnd(B),amount:S.amount,msg:rnd(DM)};
+function donate(c){
+  const d=c||{name:rnd(A)+rnd(B),amount:S.amount,msg:rnd(DM)};
   renderDon(d);send({t:"d",name:d.name,amount:d.amount,msg:d.msg,al:S.alerts});
   if(S.alerts){queue.push(d);nextAlert()}
 }
@@ -316,7 +327,9 @@ async function invite(){
   const drop=()=>{const i=peers.indexOf(p);if(i>-1){peers.splice(i,1);hostSt()}};
   dc.onopen=()=>{peers.push(p);if(pending===p)pending=null;syncTracks();hostSt();$("offer").value="";$("ans").value="";sysMsg("En seer er forbundet.")};
   dc.onclose=drop;
-  dc.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.t==="c"&&typeof m.x==="string")userMsg("Seer"+p.n,m.x.slice(0,200),COL[p.n%COL.length],"")}catch(x){}};
+  dc.onmessage=e=>{try{const m=JSON.parse(e.data);const nm=()=>typeof m.n==="string"&&m.n.trim()?m.n.trim().slice(0,20):"Seer"+p.n;
+    if(m.t==="c"&&typeof m.x==="string")userMsg(nm(),m.x.slice(0,200),COL[p.n%COL.length],"");
+    else if(m.t==="p"){const now=Date.now(),a=Math.round(+m.a);if(now-(p.last||0)<3000||!(a>=1&&a<=100000))return;p.last=now;donate({name:nm(),amount:a,msg:String(m.x||"").slice(0,120)||"Tak for streamen!"})}}catch(x){}};
   pc.onconnectionstatechange=()=>{if(["failed","closed"].includes(pc.connectionState))drop()};
   try{await pc.setLocalDescription(await pc.createOffer());await waitIce(pc);$("offer").value=enc(pc.localDescription);syncTracks()}catch(e){toast("Kunne ikke oprette invitation: "+(e.message||e))}
 }
@@ -360,11 +373,26 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape")pw2.classList.remove
 $("mkInv").onclick=invite;$("conn").onclick=accept;$("mkAns").onclick=answer;
 $("cpOffer").onclick=()=>cp("offer");$("cpAns").onclick=()=>cp("ansOut");
 
+/* ---------- Seer: navn og simuleret donation ---------- */
+const pw3=$("pw3");
+try{$("vName").value=localStorage.getItem("standallive-vname")||""}catch(e){}
+function vname(){const n=$("vName").value.trim().slice(0,20)||"Seer";try{localStorage.setItem("standallive-vname",n==="Seer"?"":n)}catch(e){}return n}
+$("bVD").onclick=()=>{pw3.classList.add("open");$("vAmt").focus()};
+$("closeD").onclick=()=>pw3.classList.remove("open");
+pw3.addEventListener("click",e=>{if(e.target===pw3)pw3.classList.remove("open")});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")pw3.classList.remove("open")});
+$("vSend").onclick=()=>{
+  const a=Math.round(+$("vAmt").value);
+  if(!(a>=1&&a<=100000)){toast("Beløbet skal være mellem 1 og 100.000 kr.");return}
+  vsend({t:"p",n:vname(),a,x:$("vMsg").value.trim().slice(0,120)});
+  $("vMsg").value="";pw3.classList.remove("open");toast2("Din simulerede donation er sendt.");
+};
+
 /* ---------- UI ---------- */
 const pw=$("pw");
 $("bScreen").onclick=startScreen;$("phScreen").onclick=startScreen;
 $("bCam").onclick=startCam;$("phCam").onclick=startCam;
-$("bDon").onclick=donate;$("pDonate").onclick=donate;
+$("bDon").onclick=()=>donate();$("pDonate").onclick=()=>donate();
 $("bSet").onclick=()=>pw.classList.add("open");$("closeP").onclick=()=>pw.classList.remove("open");
 pw.addEventListener("click",e=>{if(e.target===pw)pw.classList.remove("open")});
 $("bFull").onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>toast("Fuldskærm blev blokeret af browseren."))};
