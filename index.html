@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StandalLive – Stream Overlay</title>
+<style>
+:root{--bg:#0e0e10;--panel:#18181b;--panel2:#1f1f23;--line:#2f2f35;--text:#efeff1;--muted:#adadb8;--purple:#9147ff;--purple2:#772ce8;--red:#eb0400}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",Inter,system-ui,Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
+#app{height:100%;display:flex}
+#stage{position:relative;flex:1;min-width:0;background:#000;overflow:hidden}
+#screen{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#ph{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;background:radial-gradient(circle at 30% 30%,#2b0f4f,#0e0e10 70%)}
+#ph h2{font-size:clamp(18px,3vw,30px)}#ph p{color:var(--muted);margin:8px 0 16px}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px 14px;font-weight:600}
+.btn:hover{background:#2a2a30}.btn.pri{background:var(--purple);border-color:var(--purple);color:#fff}.btn.pri:hover{background:var(--purple2)}.btn.on{border-color:var(--purple);box-shadow:inset 0 0 0 1px var(--purple)}
+/* HUD */
+.hud{position:absolute;left:14px;top:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:5;pointer-events:none}
+.hud>*{background:rgba(0,0,0,.65);padding:3px 10px;border-radius:5px;font-size:13px;font-weight:600}
+.hud .live{background:var(--red);font-weight:800;letter-spacing:.05em}
+.hud .sim{background:rgba(145,71,255,.9);font-size:11px;font-weight:700}
+body.clean .hud .nm{display:none}
+/* Kamera */
+#cam{position:absolute;z-index:6;overflow:hidden;background:#111;border:3px solid var(--purple);box-shadow:0 6px 24px rgba(0,0,0,.5);cursor:grab;touch-action:none;display:none}
+#cam.drag{cursor:grabbing}
+#cam video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+#cam.circle{border-radius:50%;aspect-ratio:1}#cam.round{border-radius:14px;aspect-ratio:16/9}#cam.square{border-radius:4px;aspect-ratio:1}
+#cam.mirror video{transform:scaleX(-1)}
+/* Chat */
+#chatBox{display:flex;flex-direction:column;min-height:0}
+#stage #chatBox{position:absolute;left:14px;bottom:78px;width:var(--cw,340px);height:42%;max-height:60%;z-index:5}
+#app>#chatBox{width:340px;flex:none;background:var(--panel);border-left:1px solid #000}
+.chat-h{display:none;padding:12px;text-align:center;font-size:12px;font-weight:700;border-bottom:1px solid var(--line);letter-spacing:.06em}
+#app>#chatBox .chat-h{display:block}
+#msgs{flex:1;overflow:hidden;padding:6px 10px;display:flex;flex-direction:column;justify-content:flex-end;word-break:break-word;font-size:14px}
+#stage #msgs{-webkit-mask-image:linear-gradient(transparent,#000 35%);mask-image:linear-gradient(transparent,#000 35%)}
+#stage #msgs .m{background:rgba(14,14,16,var(--co,.55));padding:3px 8px;border-radius:6px;margin-top:3px;width:fit-content;max-width:100%;text-shadow:0 1px 2px #000}
+#app>#chatBox #msgs{overflow-y:auto;justify-content:flex-start}
+.m{padding:3px 0}.m .n{font-weight:700}
+.m.don{border-left:3px solid var(--purple);background:rgba(145,71,255,.3)!important}
+.m.sys{color:var(--muted);font-style:italic}
+.tag{display:inline-block;font-size:10px;font-weight:700;padding:0 5px;border-radius:3px;margin-right:4px;vertical-align:1px}
+.tag.mod{background:#00ad03}.tag.sub{background:var(--purple)}
+.send{display:flex;gap:6px;padding:8px 10px}
+.send input{flex:1;min-width:0;background:rgba(31,31,35,.92);border:2px solid transparent;border-radius:6px;padding:7px 10px}
+.send input:focus{outline:none;border-color:var(--purple)}
+body.clean .send{display:none}
+/* Alert */
+.alert{position:absolute;z-index:8;left:50%;top:10%;transform:translate(-50%,-30px) scale(.8);opacity:0;pointer-events:none;text-align:center;background:linear-gradient(135deg,#772ce8,#bf94ff);padding:16px 28px;border-radius:12px;box-shadow:0 10px 40px rgba(145,71,255,.6);max-width:90%;transition:all .4s cubic-bezier(.2,1.4,.4,1)}
+.alert.show{opacity:1;transform:translate(-50%,0) scale(1)}
+.alert .t{font-size:clamp(16px,2.6vw,28px);font-weight:800}.alert .m{margin-top:4px;font-size:clamp(12px,1.6vw,17px)}.alert .s{margin-top:6px;font-size:10px;opacity:.85;letter-spacing:.08em}
+/* Værktøjslinje */
+#bar{position:absolute;z-index:9;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:8px;background:rgba(24,24,27,.92);border:1px solid var(--line);padding:8px;border-radius:12px;backdrop-filter:blur(8px);transition:opacity .3s;flex-wrap:wrap;justify-content:center;max-width:96%}
+body.idle #bar,body.clean #bar{opacity:0;pointer-events:none}
+body.idle{cursor:none}
+#toast{position:absolute;z-index:12;left:50%;top:16px;transform:translateX(-50%);background:#3a1010;border:1px solid #a33;padding:8px 14px;border-radius:8px;display:none;max-width:90%}
+/* Panel */
+.pw{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;justify-content:flex-end;z-index:20}.pw.open{display:flex}
+.panel{width:min(410px,100%);background:var(--panel);height:100%;overflow:auto;padding:18px;border-left:1px solid var(--line);animation:in .25s ease}
+@keyframes in{from{transform:translateX(40px);opacity:0}}
+.panel h2{font-size:17px;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.hint{color:var(--muted);font-size:12px;margin-bottom:10px}
+.f{margin:13px 0}.f>label{display:block;font-weight:600;margin-bottom:6px;font-size:13px}
+.f input[type=text],.f input[type=number],.f select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.f input[type=range]{width:100%;accent-color:var(--purple)}
+.row{display:flex;gap:8px;align-items:center}.row.sp{justify-content:space-between}
+.sw{position:relative;width:42px;height:24px;flex:none}.sw input{opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer;z-index:1}
+.sw span{position:absolute;inset:0;background:#53535f;border-radius:12px;transition:.2s}
+.sw span:after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;background:#fff;border-radius:50%;transition:.2s}
+.sw input:checked+span{background:var(--purple)}.sw input:checked+span:after{transform:translateX(18px)}
+.sw input:focus-visible+span{outline:2px solid #fff}
+hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+h3{font-size:12px;color:var(--muted);letter-spacing:.06em;margin-top:4px}
+textarea.ta{width:100%;height:64px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;font:11px/1.3 monospace;color:var(--text);resize:vertical;margin:6px 0}
+ol.st{padding-left:18px;color:var(--muted);font-size:12px;margin:6px 0}
+body.viewer #bar button:not(#bFull):not(#bClean){display:none}
+body.viewer #cam{pointer-events:none;cursor:default}
+body.viewer #ph .row{display:none}
+@media(max-width:800px){#app{flex-direction:column}#app>#chatBox{width:100%;height:40%;border-left:0}#stage #chatBox{width:calc(100% - 28px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="stage">
+  <video id="screen" autoplay muted playsinline></video>
+  <div id="ph"><div><h2 id="ph1">Klar til at gå live</h2><p id="ph2">Vis din skærm og dit kamera, eller forbind en anden computer, så den kan se med.</p>
+   <div class="row" style="justify-content:center;flex-wrap:wrap"><button class="btn pri" id="phScreen">🖥 Del skærm</button><button class="btn" id="phCam">📷 Start kamera</button><button class="btn" id="phLink">🔗 Forbind computer</button></div></div></div>
+  <div class="hud"><span class="live">LIVE</span><span id="hudV">👁 5.900</span><span class="nm" id="hudN">StandalLive</span><span class="sim">SIMULERET OVERLAY</span></div>
+  <div id="cam" class="circle"><video id="camV" autoplay muted playsinline></video></div>
+  <div id="chatBox">
+   <div class="chat-h">STREAMCHAT · SIMULERET</div>
+   <div id="msgs" aria-live="polite"></div>
+   <form class="send" id="sendF"><input id="msgIn" maxlength="200" placeholder="Send en besked" autocomplete="off" aria-label="Skriv i chatten"><button class="btn pri" type="submit">Chat</button></form>
+  </div>
+  <div class="alert" id="alert"><div class="t" id="alT"></div><div class="m" id="alM"></div><div class="s">SIMULERET · INGEN RIGTIG BETALING</div></div>
+  <div id="toast" role="alert"></div>
+  <div id="bar">
+   <button class="btn" id="bScreen">🖥 Del skærm</button>
+   <button class="btn" id="bCam">📷 Kamera</button>
+   <button class="btn" id="bDon">💸 Donation</button>
+   <button class="btn" id="bSet">⚙ Kontrolpanel</button>
+   <button class="btn" id="bLink">🔗 Forbind computer</button>
+   <button class="btn" id="bFull">⛶ Fuldskærm</button>
+   <button class="btn" id="bClean" title="Genvej: H">Skjul menu</button>
+  </div>
+ </div>
+</div>
+
+<div class="pw" id="pw"><div class="panel" role="dialog" aria-label="Kontrolpanel">
+ <h2>Kontrolpanel <button class="btn" id="closeP" aria-label="Luk">✕</button></h2>
+ <div class="hint">Chat, seere og donationer er simulerede. Skærm og kamera vises kun lokalt. Tast H for at skjule menuen.</div>
+
+ <h3>KAMERA</h3>
+ <div class="f"><label for="sDev">Kamera-enhed</label><select id="sDev"><option value="">Standard</option></select></div>
+ <div class="f"><label for="sShape">Form</label><select id="sShape"><option value="circle">Cirkel</option><option value="round">Afrundet rektangel</option><option value="square">Firkant</option></select></div>
+ <div class="f"><label for="sSize">Størrelse: <b id="sizeL"></b>%</label><input type="range" id="sSize" min="8" max="45"></div>
+ <div class="row sp f"><label for="sMirror" style="margin:0">Spejlvend kamera</label><span class="sw"><input type="checkbox" id="sMirror"><span></span></span></div>
+ <div class="f"><label>Placering (du kan også trække kameraet)</label><div class="grid2"><button class="btn" data-pos="0.02,0.04">↖ Øverst venstre</button><button class="btn" data-pos="0.98,0.04">↗ Øverst højre</button><button class="btn" data-pos="0.02,0.9">↙ Nederst venstre</button><button class="btn" data-pos="0.98,0.9">↘ Nederst højre</button></div></div>
+
+ <hr><h3>CHAT OG VISNING</h3>
+ <div class="f"><label for="sPlace">Chat-placering</label><select id="sPlace"><option value="overlay">Overlay oven på streamen</option><option value="side">Kolonne i siden</option></select></div>
+ <div class="f"><label for="sCW">Chat-bredde (overlay): <b id="cwL"></b> px</label><input type="range" id="sCW" min="240" max="560" step="10"></div>
+ <div class="f"><label for="sCO">Chat-baggrund (overlay)</label><input type="range" id="sCO" min="0" max="90"></div>
+ <div class="f"><label for="sName">Streamernavn</label><input type="text" id="sName" maxlength="24"></div>
+ <div class="f"><label for="sSpeed">Chat-hastighed</label><select id="sSpeed"><option value="off">Slukket</option><option value="slow">Langsom</option><option value="normal">Normal</option><option value="fast">Hurtig</option><option value="chaos">Kaos</option></select></div>
+
+ <hr><h3>SEERE</h3>
+ <div class="f"><label for="sViewers">Seertal</label><div class="row"><button class="btn" data-v="-1000">−1k</button><button class="btn" data-v="-100">−100</button><input type="number" id="sViewers" min="0" max="10000000"><button class="btn" data-v="100">+100</button><button class="btn" data-v="1000">+1k</button></div></div>
+ <div class="row sp f"><label for="sFluct" style="margin:0">Seertal svinger naturligt</label><span class="sw"><input type="checkbox" id="sFluct"><span></span></span></div>
+
+ <hr><h3>DONATIONER (SIMULEREDE)</h3>
+ <div class="row sp f"><label for="sAlerts" style="margin:0">Donation alerts</label><span class="sw"><input type="checkbox" id="sAlerts"><span></span></span></div>
+ <div class="f"><label for="sAmount">Beløb (kr)</label><input type="number" id="sAmount" min="1"></div>
+ <div class="row sp f"><label for="sAuto" style="margin:0">Automatiske donationer</label><span class="sw"><input type="checkbox" id="sAuto"><span></span></span></div>
+ <div class="f"><label for="sInt">Interval: hvert <b id="intL"></b>. sekund</label><input type="range" id="sInt" min="5" max="120" step="5"></div>
+ <div class="row sp f"><label for="sSound" style="margin:0">Lyd ved alerts</label><span class="sw"><input type="checkbox" id="sSound"><span></span></span></div>
+ <hr>
+ <div class="grid2"><button class="btn pri" id="pDonate">Udløs donation</button><button class="btn" id="pRaid">Simulér raid (+500)</button><button class="btn" id="pClear">Ryd chat</button><button class="btn" id="pReset">Nulstil alt</button></div>
+</div></div>
+
+<div class="pw" id="pw2"><div class="panel" role="dialog" aria-label="Forbind computere">
+ <h2>Forbind computere <button class="btn" id="closeL" aria-label="Luk">✕</button></h2>
+ <div class="hint">Direkte forbindelse mellem to browsere (WebRTC). Video går direkte computer til computer, ikke via en server. Du udveksler to koder manuelt. Koderne indeholder netværksadresser, så del dem kun med den, der skal se med.</div>
+ <h3>JEG STREAMER (VÆRT)</h3>
+ <ol class="st"><li>Start evt. skærm og kamera først (det kan også ske bagefter).</li><li>Opret en invitation og send koden til den anden computer.</li><li>Indsæt svarkoden derfra og tryk Forbind.</li></ol>
+ <button class="btn pri" id="mkInv">Opret invitation</button>
+ <textarea class="ta" id="offer" readonly placeholder="Invitationskode vises her"></textarea>
+ <button class="btn" id="cpOffer">Kopiér invitationskode</button>
+ <textarea class="ta" id="ans" placeholder="Indsæt svarkode fra seeren her"></textarea>
+ <div class="row"><button class="btn pri" id="conn">Forbind</button><span id="hostSt" class="hint" style="margin:0">Forbundne seere: 0</span></div>
+ <hr><h3>JEG SER MED (PÅ EN ANDEN COMPUTER)</h3>
+ <textarea class="ta" id="offIn" placeholder="Indsæt invitationskode fra værten"></textarea>
+ <button class="btn pri" id="mkAns">Opret svarkode</button>
+ <textarea class="ta" id="ansOut" readonly placeholder="Svarkode vises her. Send den til værten."></textarea>
+ <button class="btn" id="cpAns">Kopiér svarkode</button>
+ <div class="hint" id="viewSt" style="margin-top:8px"></div>
+</div></div>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const DEF={name:"StandalLive",viewers:5900,fluct:true,speed:"fast",alerts:true,amount:283,auto:true,interval:25,sound:false,shape:"circle",size:20,mirror:true,cx:.98,cy:.9,place:"overlay",cw:340,co:55,dev:""};
+let S=Object.assign({},DEF);
+try{const r=JSON.parse(localStorage.getItem("standallive-overlay")||"null");if(r)S=Object.assign(S,r)}catch(e){}
+const save=()=>{try{localStorage.setItem("standallive-overlay",JSON.stringify(S))}catch(e){}};
+const fmt=n=>Math.round(n).toLocaleString("da-DK");
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+const ri=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+const esc=s=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function toast(t){const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display="none",6000)}
+
+/* ---------- Skærm og kamera ---------- */
+let L=S,viewer=false;const V={shape:"circle",size:20,mirror:true,cx:.98,cy:.9,so:false,co:false};
+let scrS=null,camS=null;
+const hidePh=()=>{const on=viewer?(V.so||V.co):(scrS||camS);$("ph").style.display=on?"none":"grid";syncTracks()};
+async function startScreen(){
+  if(scrS){stopScreen();return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){toast("Din browser understøtter ikke skærmdeling. Brug Chrome, Edge eller Firefox.");return}
+  try{
+    scrS=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30},audio:false});
+    $("screen").srcObject=scrS;
+    scrS.getVideoTracks()[0].addEventListener("ended",stopScreen);
+    $("bScreen").textContent="⏹ Stop skærm";$("bScreen").classList.add("on");hidePh();
+  }catch(e){scrS=null;toast(e&&e.name==="NotAllowedError"?"Skærmdeling blev afvist eller annulleret.":"Kunne ikke dele skærm: "+(e.message||e))}
+}
+function stopScreen(){
+  if(scrS)scrS.getTracks().forEach(t=>t.stop());
+  scrS=null;$("screen").srcObject=null;$("bScreen").textContent="🖥 Del skærm";$("bScreen").classList.remove("on");hidePh();
+}
+async function startCam(){
+  if(camS){stopCam();return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast("Din browser understøtter ikke kamera. Åbn siden i Chrome, Edge eller Firefox.");return}
+  try{
+    const v=S.dev?{deviceId:{exact:S.dev},width:{ideal:1280},height:{ideal:720}}:{width:{ideal:1280},height:{ideal:720}};
+    camS=await navigator.mediaDevices.getUserMedia({video:v,audio:false});
+    $("camV").srcObject=camS;$("cam").style.display="block";layoutCam();
+    $("bCam").textContent="⏹ Stop kamera";$("bCam").classList.add("on");hidePh();listDevs();
+  }catch(e){camS=null;toast(e&&e.name==="NotAllowedError"?"Kameraadgang blev afvist. Tillad kamera i browserens adresselinje.":e&&e.name==="NotFoundError"?"Intet kamera fundet.":"Kunne ikke starte kamera: "+(e.message||e))}
+}
+function stopCam(){
+  if(camS)camS.getTracks().forEach(t=>t.stop());
+  camS=null;$("camV").srcObject=null;$("cam").style.display="none";$("bCam").textContent="📷 Kamera";$("bCam").classList.remove("on");hidePh();
+}
+async function listDevs(){
+  try{
+    const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==="videoinput"),s=$("sDev");
+    s.innerHTML='<option value="">Standard</option>'+d.map((x,i)=>'<option value="'+x.deviceId+'">'+esc(x.label||"Kamera "+(i+1))+'</option>').join("");
+    s.value=S.dev;
+  }catch(e){}
+}
+$("sDev").onchange=async e=>{S.dev=e.target.value;save();if(camS){stopCam();await startCam()}};
+
+/* Kameraplacering og træk */
+const cam=$("cam"),stage=$("stage");
+function layoutCam(){
+  cam.className=L.shape+(L.mirror?" mirror":"")+(cam.classList.contains("drag")?" drag":"");
+  const sw=stage.clientWidth,sh=stage.clientHeight;
+  cam.style.width=(sw*L.size/100)+"px";
+  const cw=cam.offsetWidth,ch=cam.offsetHeight;
+  cam.style.left=Math.max(0,Math.min(sw-cw,L.cx*(sw-cw)))+"px";
+  cam.style.top=Math.max(0,Math.min(sh-ch,L.cy*(sh-ch)))+"px";
+}
+let drag=null;
+cam.addEventListener("pointerdown",e=>{drag={x:e.clientX-cam.offsetLeft,y:e.clientY-cam.offsetTop};cam.classList.add("drag");cam.setPointerCapture(e.pointerId)});
+cam.addEventListener("pointermove",e=>{
+  if(!drag)return;
+  const sw=stage.clientWidth,sh=stage.clientHeight,cw=cam.offsetWidth,ch=cam.offsetHeight;
+  const l=Math.max(0,Math.min(sw-cw,e.clientX-drag.x)),t=Math.max(0,Math.min(sh-ch,e.clientY-drag.y));
+  cam.style.left=l+"px";cam.style.top=t+"px";
+  S.cx=sw-cw>0?l/(sw-cw):0;S.cy=sh-ch>0?t/(sh-ch):0;
+});
+cam.addEventListener("pointerup",()=>{drag=null;cam.classList.remove("drag");save()});
+window.addEventListener("resize",layoutCam);
+
+/* ---------- Chat ---------- */
+const A=["Silent","Nordic","Pixel","Turbo","Viking","Cosmic","Lazy","Frosty","Neon","Skov","Hygge","Mega","Sneaky","Funky","Dark","Lucky"];
+const B=["Fox","Panda","Gamer","Wolf","Ninja","Mikkel","Sofie","Bjørn","Rex","Ulv","Pilot","Troll","Kartoffel","Drage","Hamster","Klovn"];
+const COL=["#ff4a4a","#ff9f1c","#ffd23f","#00c853","#1fa2ff","#bf94ff","#ff6ec7","#00e5ff","#ff7043","#9ccc65"];
+const MSG=["LET'S GOOOO","haha det var sjovt 😂","første gang her 😅","Kappa","PogChamp","hej fra Aarhus!","hej fra Odense 👋","GG","hvor længe streamer du i dag?","lyden er perfekt","nice play!!","LUL","ej hvor er du god","W stream","kan du tage den igen?","chatten er helt vild i aften","mere musik tak 🎵","💜💜💜","clutch!","LOL","sidder og hygger mig vildt","kan ikke stoppe med at grine","Kreygasm","dette er en simuleret chat 😄","tag en pause, du har fortjent den","POG","skru lige lidt op for mic'en","hold da op!","hvem er med på næste stream?","🎉🎉🎉"];
+const DM=["Fortsæt det gode arbejde!","Køb noget kaffe til dig selv ☕","Hilsen fra hele holdet!","Til næste udstyrsopgradering.","Du fortjener det her!","Tak for god underholdning.","Del dem med chatten! 😄"];
+const msgs=$("msgs");
+function mk(c){const d=document.createElement("div");d.className="m "+(c||"");return d}
+function push(d){msgs.appendChild(d);const max=S.place==="overlay"?16:200;while(msgs.children.length>max)msgs.removeChild(msgs.firstChild);msgs.scrollTop=msgs.scrollHeight}
+function tag(t,x){const s=document.createElement("span");s.className="tag "+t;s.textContent=x;return s}
+function renderUser(n,t,c,g){
+  const d=mk();if(g==="mod")d.append(tag("mod","MOD"));else if(g==="sub")d.append(tag("sub","SUB"));
+  const b=document.createElement("span");b.className="n";b.style.color=/^#[0-9a-f]{6}$/i.test(c)?c:"#fff";b.textContent=n;d.append(b,": "+t);push(d);
+}
+function renderSys(x){const d=mk("sys");d.textContent=x;push(d)}
+function renderDon(o){
+  const d=mk("don"),b=document.createElement("b");b.style.color="#bf94ff";b.textContent=o.name;
+  const a=document.createElement("b");a.textContent=fmt(o.amount)+" kr";
+  d.append(tag("sub","SIMULERET"),b," donerede ",a,document.createElement("br"),o.msg);push(d);
+}
+function userMsg(n,t,c,g){renderUser(n,t,c,g);send({t:"u",n,x:t,c,g})}
+function sysMsg(x){renderSys(x);send({t:"s",x})}
+function botMsg(){const r=Math.random();userMsg(rnd(A)+rnd(B)+(Math.random()<.5?ri(1,99):""),rnd(MSG),rnd(COL),r<.06?"mod":r<.3?"sub":"")}
+const SPD={slow:2500,normal:1200,fast:500,chaos:150};let chatT;
+function chatLoop(){clearTimeout(chatT);if(S.speed==="off")return;chatT=setTimeout(()=>{botMsg();chatLoop()},SPD[S.speed]*(.5+Math.random()))}
+$("sendF").addEventListener("submit",e=>{e.preventDefault();const v=$("msgIn").value.trim();if(!v)return;if(viewer)vsend({t:"c",x:v});else userMsg(S.name,v,"#bf94ff","");$("msgIn").value=""});
+
+function place(){
+  const c=$("chatBox");
+  if(S.place==="side")$("app").appendChild(c);else stage.insertBefore(c,$("alert"));
+  stage.style.setProperty("--cw",S.cw+"px");stage.style.setProperty("--co",S.co/100);
+  setTimeout(layoutCam,0);
+}
+
+/* ---------- Seere ---------- */
+let shown=S.viewers;
+function setViewers(n){S.viewers=Math.max(0,Math.min(10000000,Math.round(n)||0));$("sViewers").value=S.viewers;save()}
+setInterval(()=>{
+  if(viewer)return;let t=S.viewers;if(S.fluct&&t>0)t+=t*(Math.sin(Date.now()/9000)*.012+(Math.random()-.5)*.008);
+  shown+=(t-shown)*.25;if(Math.abs(t-shown)<1)shown=t;$("hudV").textContent="👁 "+fmt(shown);
+},800);
+
+/* ---------- Donationer ---------- */
+let queue=[],showing=false;
+function beep(){if(!S.sound)return;try{const c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.type="triangle";o.frequency.setValueAtTime(520,c.currentTime);o.frequency.setValueAtTime(780,c.currentTime+.12);g.gain.setValueAtTime(.12,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.5);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.5)}catch(e){}}
+function nextAlert(){
+  if(showing||!queue.length)return;const d=queue.shift();showing=true;
+  $("alT").textContent=d.name+" donerede "+fmt(d.amount)+" kr!";$("alM").textContent=d.msg;$("alert").classList.add("show");beep();
+  setTimeout(()=>{$("alert").classList.remove("show");setTimeout(()=>{showing=false;nextAlert()},500)},4500);
+}
+function donate(){
+  const d={name:rnd(A)+rnd(B),amount:S.amount,msg:rnd(DM)};
+  renderDon(d);send({t:"d",name:d.name,amount:d.amount,msg:d.msg,al:S.alerts});
+  if(S.alerts){queue.push(d);nextAlert()}
+}
+let autoT;function autoLoop(){clearTimeout(autoT);if(!S.auto)return;autoT=setTimeout(()=>{donate();autoLoop()},S.interval*1000*(.7+Math.random()*.6))}
+
+/* ---------- Forbind computere (WebRTC, ingen server) ---------- */
+const ICE={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
+const peers=[];let pending=null,vpc=null,vdc=null,seer=0;
+const waitIce=pc=>new Promise(r=>{if(pc.iceGatheringState==="complete")return r();const f=()=>{if(pc.iceGatheringState==="complete"){pc.removeEventListener("icegatheringstatechange",f);r()}};pc.addEventListener("icegatheringstatechange",f);setTimeout(r,5000)});
+const enc=d=>btoa(JSON.stringify(d)),dec=s=>JSON.parse(atob(s.replace(/\s/g,"")));
+function send(o){if(!peers.length)return;const j=JSON.stringify(o);peers.forEach(p=>{if(p.dc.readyState==="open")p.dc.send(j)})}
+function vsend(o){if(vdc&&vdc.readyState==="open")vdc.send(JSON.stringify(o))}
+function syncTracks(){
+  if(viewer)return;
+  const s=scrS&&scrS.getVideoTracks()[0]||null,c=camS&&camS.getVideoTracks()[0]||null;
+  peers.concat(pending?[pending]:[]).forEach(p=>{p.tS.sender.replaceTrack(s).catch(()=>{});p.tC.sender.replaceTrack(c).catch(()=>{})});
+}
+const hostSt=()=>{$("hostSt").textContent="Forbundne seere: "+peers.length};
+async function invite(){
+  if(pending){try{pending.pc.close()}catch(e){}}
+  if(!window.RTCPeerConnection){toast("Din browser understøtter ikke WebRTC.");return}
+  const pc=new RTCPeerConnection(ICE),tS=pc.addTransceiver("video",{direction:"sendonly"}),tC=pc.addTransceiver("video",{direction:"sendonly"}),dc=pc.createDataChannel("d"),p={pc,dc,tS,tC,n:++seer};
+  pending=p;$("offer").value="Opretter…";$("ans").value="";
+  const drop=()=>{const i=peers.indexOf(p);if(i>-1){peers.splice(i,1);hostSt()}};
+  dc.onopen=()=>{peers.push(p);if(pending===p)pending=null;syncTracks();hostSt();$("offer").value="";$("ans").value="";sysMsg("En seer er forbundet.")};
+  dc.onclose=drop;
+  dc.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.t==="c"&&typeof m.x==="string")userMsg("Seer"+p.n,m.x.slice(0,200),COL[p.n%COL.length],"")}catch(x){}};
+  pc.onconnectionstatechange=()=>{if(["failed","closed"].includes(pc.connectionState))drop()};
+  try{await pc.setLocalDescription(await pc.createOffer());await waitIce(pc);$("offer").value=enc(pc.localDescription);syncTracks()}catch(e){toast("Kunne ikke oprette invitation: "+(e.message||e))}
+}
+async function accept(){
+  if(!pending){toast("Opret en invitation først.");return}
+  try{await pending.pc.setRemoteDescription(dec($("ans").value));$("hostSt").textContent="Forbinder…"}catch(e){toast("Ugyldig svarkode.")}
+}
+async function answer(){
+  let off;try{off=dec($("offIn").value)}catch(e){toast("Ugyldig invitationskode.");return}
+  if(!window.RTCPeerConnection){toast("Din browser understøtter ikke WebRTC.");return}
+  if(vpc)vpc.close();
+  const pc=vpc=new RTCPeerConnection(ICE);
+  pc.ontrack=e=>{(e.transceiver.mid==="0"?$("screen"):$("camV")).srcObject=new MediaStream([e.track])};
+  pc.ondatachannel=e=>{vdc=e.channel;vdc.onopen=enterViewer;vdc.onmessage=vmsg;vdc.onclose=()=>toast("Forbindelsen til værten er afbrudt.")};
+  try{await pc.setRemoteDescription(off);await pc.setLocalDescription(await pc.createAnswer());$("ansOut").value="Opretter…";await waitIce(pc);$("ansOut").value=enc(pc.localDescription);$("viewSt").textContent="Send svarkoden til værten og vent på, at forbindelsen oprettes."}catch(e){toast("Kunne ikke oprette svarkode: "+(e.message||e))}
+}
+function enterViewer(){
+  viewer=true;L=V;document.body.classList.add("viewer");
+  clearTimeout(chatT);clearTimeout(autoT);queue=[];msgs.innerHTML="";
+  $("pw2").classList.remove("open");$("ph1").textContent="Venter på streamen";$("ph2").textContent="Værten har ikke delt skærm eller kamera endnu.";
+  place();hidePh();
+}
+function vmsg(e){
+  let m;try{m=JSON.parse(e.data)}catch(x){return}
+  const st=v=>String(v).slice(0,200),num=(v,a,b,d)=>Math.min(b,Math.max(a,+v||d));
+  if(m.t==="st"){
+    $("hudN").textContent=st(m.n).slice(0,40);$("hudV").textContent="👁 "+st(m.v).slice(0,12);
+    V.shape=["circle","round","square"].includes(m.sh)?m.sh:"circle";V.size=num(m.sz,8,45,20);V.mirror=!!m.mi;V.cx=num(m.cx,0,1,.98);V.cy=num(m.cy,0,1,.9);V.so=!!m.so;V.co=!!m.co;
+    cam.style.display=V.co?"block":"none";layoutCam();hidePh();
+  }else if(m.t==="u")renderUser(st(m.n).slice(0,40),st(m.x),m.c,m.g);
+  else if(m.t==="s")renderSys(st(m.x));
+  else if(m.t==="d"){const d={name:st(m.name).slice(0,40),amount:num(m.amount,0,1e9,0),msg:st(m.msg)};renderDon(d);if(m.al){queue.push(d);nextAlert()}}
+}
+setInterval(()=>{if(viewer||!peers.length)return;send({t:"st",n:S.name,v:fmt(shown),sh:S.shape,sz:S.size,mi:S.mirror,cx:S.cx,cy:S.cy,so:!!scrS,co:!!camS})},500);
+async function cp(id){const e=$(id);e.select();try{await navigator.clipboard.writeText(e.value);toast2("Kopieret")}catch(x){document.execCommand("copy");toast2("Kopieret")}}
+const pw2=$("pw2");
+["bLink","phLink"].forEach(i=>$(i).onclick=()=>pw2.classList.add("open"));
+$("closeL").onclick=()=>pw2.classList.remove("open");
+pw2.addEventListener("click",e=>{if(e.target===pw2)pw2.classList.remove("open")});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")pw2.classList.remove("open")});
+$("mkInv").onclick=invite;$("conn").onclick=accept;$("mkAns").onclick=answer;
+$("cpOffer").onclick=()=>cp("offer");$("cpAns").onclick=()=>cp("ansOut");
+
+/* ---------- UI ---------- */
+const pw=$("pw");
+$("bScreen").onclick=startScreen;$("phScreen").onclick=startScreen;
+$("bCam").onclick=startCam;$("phCam").onclick=startCam;
+$("bDon").onclick=donate;$("pDonate").onclick=donate;
+$("bSet").onclick=()=>pw.classList.add("open");$("closeP").onclick=()=>pw.classList.remove("open");
+pw.addEventListener("click",e=>{if(e.target===pw)pw.classList.remove("open")});
+$("bFull").onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>toast("Fuldskærm blev blokeret af browseren."))};
+function clean(){document.body.classList.toggle("clean");if(document.body.classList.contains("clean"))toast2("Menu skjult. Tast H for at vise den igen.")}
+function toast2(t){const e=$("toast");e.style.background="#1f1f23";e.style.borderColor="#2f2f35";e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>{e.style.display="none";e.style.background="";e.style.borderColor=""},3000)}
+$("bClean").onclick=clean;
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape")pw.classList.remove("open");
+  if((e.key==="h"||e.key==="H")&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))clean();
+});
+let idleT;function wake(){document.body.classList.remove("idle");clearTimeout(idleT);idleT=setTimeout(()=>{if(!pw.classList.contains("open"))document.body.classList.add("idle")},3500)}
+["mousemove","pointerdown","keydown"].forEach(ev=>document.addEventListener(ev,wake));wake();
+
+$("pRaid").onclick=()=>{setViewers(S.viewers+500);shown=S.viewers-500;sysMsg("En simuleret raid på 500 seere er landet!")};
+$("pClear").onclick=()=>{msgs.innerHTML=""};
+$("pReset").onclick=()=>{S=Object.assign({},DEF);apply();save()};
+$("sName").oninput=e=>{S.name=e.target.value.trim()||"Streamer";$("hudN").textContent=S.name;save()};
+$("sViewers").oninput=e=>setViewers(+e.target.value);
+document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>setViewers(S.viewers+ +b.dataset.v));
+document.querySelectorAll("[data-pos]").forEach(b=>b.onclick=()=>{const p=b.dataset.pos.split(",");S.cx=+p[0];S.cy=+p[1];save();layoutCam()});
+$("sFluct").onchange=e=>{S.fluct=e.target.checked;save()};
+$("sSpeed").onchange=e=>{S.speed=e.target.value;save();chatLoop()};
+$("sAlerts").onchange=e=>{S.alerts=e.target.checked;save();if(!S.alerts){queue=[];$("alert").classList.remove("show")}};
+$("sAmount").oninput=e=>{S.amount=Math.max(1,+e.target.value||1);save()};
+$("sAuto").onchange=e=>{S.auto=e.target.checked;save();autoLoop()};
+$("sInt").oninput=e=>{S.interval=+e.target.value;$("intL").textContent=S.interval;save();autoLoop()};
+$("sSound").onchange=e=>{S.sound=e.target.checked;save();if(S.sound)beep()};
+$("sShape").onchange=e=>{S.shape=e.target.value;save();layoutCam()};
+$("sSize").oninput=e=>{S.size=+e.target.value;$("sizeL").textContent=S.size;save();layoutCam()};
+$("sMirror").onchange=e=>{S.mirror=e.target.checked;save();layoutCam()};
+$("sPlace").onchange=e=>{S.place=e.target.value;save();place()};
+$("sCW").oninput=e=>{S.cw=+e.target.value;$("cwL").textContent=S.cw;save();place()};
+$("sCO").oninput=e=>{S.co=+e.target.value;save();place()};
+
+function apply(){
+  $("hudN").textContent=S.name;$("sName").value=S.name;$("sViewers").value=S.viewers;shown=S.viewers;
+  $("sFluct").checked=S.fluct;$("sSpeed").value=S.speed;$("sAlerts").checked=S.alerts;$("sAmount").value=S.amount;
+  $("sAuto").checked=S.auto;$("sInt").value=S.interval;$("intL").textContent=S.interval;$("sSound").checked=S.sound;
+  $("sShape").value=S.shape;$("sSize").value=S.size;$("sizeL").textContent=S.size;$("sMirror").checked=S.mirror;
+  $("sPlace").value=S.place;$("sCW").value=S.cw;$("cwL").textContent=S.cw;$("sCO").value=S.co;
+  place();layoutCam();chatLoop();autoLoop();
+}
+apply();
+sysMsg("Velkommen til "+S.name+"s simulerede chat. Seere, chat og donationer er fiktive.");
+for(let i=0;i<6;i++)botMsg();
+})();
+</script>
+</body>
+</html>
