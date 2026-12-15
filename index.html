@@ -50,9 +50,35 @@ body.clean .hud .nm{display:none}
 .send input:focus{outline:none;border-color:var(--purple)}
 body.clean .send{display:none}
 /* Alert */
-.alert{position:absolute;z-index:8;left:50%;top:10%;transform:translate(-50%,-30px) scale(.8);opacity:0;pointer-events:none;text-align:center;background:linear-gradient(135deg,#772ce8,#bf94ff);padding:16px 28px;border-radius:12px;box-shadow:0 10px 40px rgba(145,71,255,.6);max-width:90%;transition:all .4s cubic-bezier(.2,1.4,.4,1)}
-.alert.show{opacity:1;transform:translate(-50%,0) scale(1)}
-.alert .t{font-size:clamp(16px,2.6vw,28px);font-weight:800}.alert .m{margin-top:4px;font-size:clamp(12px,1.6vw,17px)}.alert .s{margin-top:6px;font-size:10px;opacity:.85;letter-spacing:.08em}
+.alert{position:absolute;z-index:8;left:50%;top:8%;transform:translate(-50%,-40px) scale(.5);opacity:0;pointer-events:none;text-align:center;background:linear-gradient(120deg,#5a1fc4,#9147ff,#c9a6ff,#9147ff,#5a1fc4);background-size:300% 100%;padding:18px 34px 24px;border-radius:18px;box-shadow:0 0 0 2px rgba(255,255,255,.25),0 12px 50px rgba(145,71,255,.7);max-width:92%;min-width:min(320px,90%);overflow:hidden;text-shadow:0 2px 4px rgba(0,0,0,.35)}
+.alert.gold{background-image:linear-gradient(120deg,#ff8a00,#ffd23f,#ff8a00,#ffd23f,#ff8a00);box-shadow:0 0 0 2px rgba(255,255,255,.4),0 12px 60px rgba(255,180,0,.7)}
+.alert.mega{background-image:linear-gradient(120deg,#ff2d95,#ffd23f,#00e5ff,#9147ff,#ff2d95);padding:26px 50px 30px;box-shadow:0 0 0 3px #fff,0 12px 90px rgba(255,45,149,.8)}
+.alert.show{opacity:1;transform:translate(-50%,0) scale(1);animation:pop .7s cubic-bezier(.2,1.5,.4,1) both,bg 4s linear infinite}
+.alert.show.out{animation:out .45s ease-in forwards}
+.alert:before{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.4) 50%,transparent 70%);transform:translateX(-100%);animation:shine 2.2s ease-in-out .6s infinite}
+@keyframes pop{0%{opacity:0;transform:translate(-50%,-70px) scale(.4) rotate(-7deg)}60%{opacity:1;transform:translate(-50%,8px) scale(1.1) rotate(2deg)}100%{opacity:1;transform:translate(-50%,0) scale(1) rotate(0)}}
+@keyframes out{to{opacity:0;transform:translate(-50%,-30px) scale(.85)}}
+@keyframes bg{to{background-position:300% 0}}
+@keyframes shine{60%,100%{transform:translateX(100%)}}
+.alert .ic{font-size:clamp(30px,5vw,54px);line-height:1;display:inline-block;animation:bob .9s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-8px) scale(1.15) rotate(10deg)}}
+.alert .t{font-size:clamp(15px,2.2vw,24px);margin-top:2px}.alert .t b{font-weight:900}
+.alert .amt{font-size:clamp(34px,7vw,78px);font-weight:900;line-height:1.05;font-variant-numeric:tabular-nums}
+.alert .amt.hit{animation:hit .5s ease-out}
+@keyframes hit{0%{transform:scale(1.35)}100%{transform:scale(1)}}
+.alert .m{margin:8px auto 0;background:rgba(0,0,0,.3);padding:6px 14px;border-radius:12px;font-size:clamp(12px,1.7vw,18px);max-width:520px;word-break:break-word}
+.alert .s{margin-top:8px;font-size:10px;opacity:.9;letter-spacing:.08em}
+.alert .pb{position:absolute;left:0;bottom:0;height:4px;width:100%;background:rgba(0,0,0,.25)}
+.alert .pb i{display:block;height:100%;background:#fff;transform-origin:left}
+#fx{position:absolute;inset:0;width:100%;height:100%;z-index:8;pointer-events:none}
+#flash{position:absolute;inset:0;z-index:8;background:#fff;opacity:0;pointer-events:none}
+#flash.go{animation:fl .7s ease-out}
+@keyframes fl{0%{opacity:.8}100%{opacity:0}}
+#stage.shake{animation:shake .5s}
+@keyframes shake{0%,100%{transform:none}20%{transform:translate(-8px,4px)}40%{transform:translate(7px,-5px)}60%{transform:translate(-5px,3px)}80%{transform:translate(4px,-2px)}}
+#vFab{display:none;position:absolute;z-index:10;top:14px;right:14px;padding:10px 18px;font-size:15px;box-shadow:0 4px 20px rgba(145,71,255,.7);animation:fab 2s ease-in-out infinite}
+body.viewer #vFab{display:block}
+@keyframes fab{50%{transform:scale(1.07)}}
 /* Værktøjslinje */
 #bar{position:absolute;z-index:9;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:8px;background:rgba(24,24,27,.92);border:1px solid var(--line);padding:8px;border-radius:12px;backdrop-filter:blur(8px);transition:opacity .3s;flex-wrap:wrap;justify-content:center;max-width:96%}
 body.idle #bar,body.clean #bar{opacity:0;pointer-events:none}
@@ -99,7 +125,9 @@ body.viewer #ph .row{display:none}
    <div id="msgs" aria-live="polite"></div>
    <form class="send" id="sendF"><input id="msgIn" maxlength="200" placeholder="Send en besked" autocomplete="off" aria-label="Skriv i chatten"><button class="btn pri" type="submit">Chat</button></form>
   </div>
-  <div class="alert" id="alert"><div class="t" id="alT"></div><div class="m" id="alM"></div><div class="s">SIMULERET · INGEN RIGTIG BETALING</div></div>
+  <div class="alert" id="alert"><div class="ic" id="alI">💜</div><div class="t"><b id="alN"></b> donerede</div><div class="amt" id="alA"></div><div class="m" id="alM"></div><div class="s">SIMULERET · INGEN RIGTIG BETALING</div><div class="pb"><i id="alP"></i></div></div>
+  <canvas id="fx"></canvas><div id="flash"></div>
+  <button class="btn pri" id="vFab">💸 Donér (simuleret)</button>
   <div id="toast" role="alert"></div>
   <div id="bar">
    <button class="btn" id="bScreen">🖥 Del skærm</button>
@@ -293,11 +321,63 @@ setInterval(()=>{
 
 /* ---------- Donationer ---------- */
 let queue=[],showing=false;
-function beep(){if(!S.sound)return;try{const c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.type="triangle";o.frequency.setValueAtTime(520,c.currentTime);o.frequency.setValueAtTime(780,c.currentTime+.12);g.gain.setValueAtTime(.12,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.5);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.5)}catch(e){}}
+let AC=null;
+const RM=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+function beep(tier){
+  if(!S.sound)return;
+  try{
+    AC=AC||new(window.AudioContext||window.webkitAudioContext)();
+    const N=tier===3?[392,523,659,784,1047,1319]:tier===2?[523,659,784,1047]:[523,659,784];
+    N.forEach((f,i)=>{const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+i*.09;
+      o.type="triangle";o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.35);
+      o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+.4)});
+  }catch(e){}
+}
+const fx=$("fx"),fc=fx.getContext("2d");let parts=[],raf=0;
+function burst(n){
+  if(RM)return;
+  fx.width=stage.clientWidth;fx.height=stage.clientHeight;
+  const W=fx.width,H=fx.height,cols=["#bf94ff","#9147ff","#ffd23f","#ff6ec7","#00e5ff","#ffffff"],hs=["💜","✨","💸","⭐"];
+  for(let i=0;i<n;i++){
+    const m=i%3,r=Math.random(),k=r<.18?"o":r<.3?"h":"c";
+    const q={k,c:k==="o"?"#ffd23f":rnd(cols),s:ri(7,14),r:Math.random()*6,vr:(Math.random()-.5)*.4,l:ri(160,260),h:rnd(hs)};
+    if(m===0){q.x=0;q.y=H;q.vx=ri(3,10);q.vy=-ri(8,18)}
+    else if(m===1){q.x=W;q.y=H;q.vx=-ri(3,10);q.vy=-ri(8,18)}
+    else{q.x=Math.random()*W;q.y=-20;q.vx=(Math.random()-.5)*3;q.vy=ri(1,5)}
+    parts.push(q);
+  }
+  if(!raf)raf=requestAnimationFrame(fxLoop);
+}
+function fxLoop(){
+  parts=parts.filter(p=>p.y<fx.height+40&&p.l>0);
+  fc.clearRect(0,0,fx.width,fx.height);
+  parts.forEach(p=>{
+    p.vy+=.18;p.vx*=.99;p.x+=p.vx;p.y+=p.vy;p.r+=p.vr;p.l--;
+    fc.save();fc.translate(p.x,p.y);fc.rotate(p.r);fc.fillStyle=p.c;fc.globalAlpha=Math.min(1,p.l/40);
+    if(p.k==="c")fc.fillRect(-p.s/2,-p.s/3,p.s,p.s*.6);
+    else if(p.k==="o"){fc.scale(Math.cos(p.r*2)||.1,1);fc.beginPath();fc.arc(0,0,p.s*.6,0,7);fc.fill();fc.strokeStyle="#b8860b";fc.lineWidth=2;fc.stroke()}
+    else{fc.font=(p.s*2)+"px sans-serif";fc.fillText(p.h,-p.s,p.s)}
+    fc.restore();
+  });
+  raf=parts.length?requestAnimationFrame(fxLoop):0;
+}
 function nextAlert(){
-  if(showing||!queue.length)return;const d=queue.shift();showing=true;
-  $("alT").textContent=d.name+" donerede "+fmt(d.amount)+" kr!";$("alM").textContent=d.msg;$("alert").classList.add("show");beep();
-  setTimeout(()=>{$("alert").classList.remove("show");setTimeout(()=>{showing=false;nextAlert()},500)},4500);
+  if(showing||!queue.length)return;
+  const d=queue.shift();showing=true;
+  const a=$("alert"),am=$("alA"),tier=d.amount>=2000?3:d.amount>=500?2:1,hold=queue.length>2?3000:5500;
+  a.className="alert"+(tier===2?" gold":tier===3?" mega":"");
+  $("alN").textContent=d.name;$("alM").textContent=d.msg;$("alI").textContent=tier===3?"👑":tier===2?"💎":"💜";
+  am.classList.remove("hit");am.textContent="0 kr";
+  void a.offsetWidth;a.classList.add("show");
+  const t0=performance.now();
+  (function tick(n){
+    const k=Math.min(1,(n-t0)/900),e=1-Math.pow(1-k,3);am.textContent=fmt(d.amount*e)+" kr";
+    if(k<1)requestAnimationFrame(tick);else{am.classList.add("hit");if(tier>=2&&!RM){stage.classList.remove("shake");void stage.offsetWidth;stage.classList.add("shake")}}
+  })(t0);
+  const pb=$("alP");pb.style.transition="none";pb.style.transform="scaleX(1)";void pb.offsetWidth;pb.style.transition="transform "+hold+"ms linear";pb.style.transform="scaleX(0)";
+  beep(tier);burst(tier===3?320:tier===2?160:70);
+  if(tier===3&&!RM){const f=$("flash");f.classList.remove("go");void f.offsetWidth;f.classList.add("go")}
+  setTimeout(()=>{a.classList.add("out");setTimeout(()=>{a.classList.remove("show","out");showing=false;nextAlert()},450)},hold);
 }
 function donate(c){
   const d=c||{name:rnd(A)+rnd(B),amount:S.amount,msg:rnd(DM)};
@@ -377,7 +457,7 @@ $("cpOffer").onclick=()=>cp("offer");$("cpAns").onclick=()=>cp("ansOut");
 const pw3=$("pw3");
 try{$("vName").value=localStorage.getItem("standallive-vname")||""}catch(e){}
 function vname(){const n=$("vName").value.trim().slice(0,20)||"Seer";try{localStorage.setItem("standallive-vname",n==="Seer"?"":n)}catch(e){}return n}
-$("bVD").onclick=()=>{pw3.classList.add("open");$("vAmt").focus()};
+const openD=()=>{pw3.classList.add("open");$("vAmt").focus()};$("bVD").onclick=openD;$("vFab").onclick=openD;
 $("closeD").onclick=()=>pw3.classList.remove("open");
 pw3.addEventListener("click",e=>{if(e.target===pw3)pw3.classList.remove("open")});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")pw3.classList.remove("open")});
